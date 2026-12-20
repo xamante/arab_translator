@@ -25,6 +25,9 @@ header { display: flex; align-items: flex-start; gap: 8px; }
   border-radius: 50%;
   animation: spin .8s linear infinite;
 }
+.spinner.small { width: 12px; height: 12px; display: inline-block; vertical-align: -1px; margin-right: 6px; }
+#more { font-size: 12px; margin: 12px 0 6px; }
+#more[hidden] { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 #error p { background: var(--err-soft); color: var(--err-ink); padding: 10px 12px; border-radius: 8px; }

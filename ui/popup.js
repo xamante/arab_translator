@@ -1,5 +1,7 @@
-// Ventanita de traducción. Rust le manda tres eventos:
-//   popup:loading {text}  · popup:result {ar, translit, es, palabras, ...}
+// Ventanita de traducción. Rust le manda cuatro eventos:
+//   popup:loading {text}
+//   popup:partial {ar | translit | es}   cada campo en cuanto el servidor lo tiene
+//   popup:result {ar, translit, es, palabras, ...}   la traducción completa
 //   popup:error {message}
 // Todo el texto se pone con textContent: viene de lo que seleccionaste y del
 // servidor, nunca se interpreta como HTML.
@@ -8,7 +10,8 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
-let current = null;      // traducción que se está mostrando
+let current = null;      // traducción completa que se está mostrando
+let pending = false;     // esperando una traducción (acepta parciales)
 const audioCache = new Map();  // audio_url → blob URL
 let player = null;
 
@@ -68,14 +71,35 @@ async function play(rate) {
 
 listen("popup:loading", (e) => {
   current = null;
+  pending = true;
   if (player) player.pause();
   $("src").textContent = e.payload.text;
   show("loading");
 });
 
+// Lo primero que llega es el árabe: se enseña ya, y los botones y las
+// palabras aparecen cuando llega la traducción completa.
+listen("popup:partial", (e) => {
+  if (!pending) return;
+  const p = e.payload;
+  if ($("result").hidden) {
+    for (const id of ["ar", "translit", "es", "nota"]) $(id).textContent = "";
+    $("words").hidden = true;
+    $("audio-error").hidden = true;
+    $("play").hidden = $("slow").hidden = $("copy").hidden = true;
+    $("more").hidden = false;
+    show("result");
+  }
+  for (const field of ["ar", "translit", "es"]) {
+    if (typeof p[field] === "string") $(field).textContent = p[field];
+  }
+});
+
 listen("popup:result", (e) => {
   const r = e.payload;
   current = r;
+  pending = false;
+  $("more").hidden = true;
   $("src").textContent = r.src || $("src").textContent;
   $("ar").textContent = r.ar;
   $("translit").textContent = r.translit;
@@ -92,6 +116,7 @@ listen("popup:result", (e) => {
 
 listen("popup:error", (e) => {
   current = null;
+  pending = false;
   const msg = e.payload.message;
   $("error-text").textContent = msg;
   $("error-settings").hidden = !/Ajustes/.test(msg);

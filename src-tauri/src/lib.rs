@@ -85,6 +85,54 @@ async fn request_translation(state: &AppState, text: &str) -> Result<Value, Stri
     serde_json::from_str(&body).map_err(|_| "El servidor devolvió algo que no es JSON".into())
 }
 
+/// Traduce con /translate/stream y va mandando a la ventanita lo que llega:
+/// `popup:partial` con cada campo (ar, translit, es) en cuanto el servidor lo
+/// tiene, y `popup:result` con la traducción completa. Si el servidor aún no
+/// tiene el endpoint (404), usa /translate de una vez.
+async fn stream_translation(state: &AppState, text: &str, popup: &WebviewWindow) -> Result<Value, String> {
+    let url = base_url(state)?;
+    let token = credentials::load_token().unwrap_or_default();
+    let mut resp = state
+        .http
+        .post(format!("{url}/translate/stream"))
+        .header("X-App-Token", token)
+        .json(&serde_json::json!({ "text": text }))
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo conectar con el servidor: {e}"))?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return request_translation(state, text).await;
+    }
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        return Err(server_error(status, &body));
+    }
+
+    let mut buf: Vec<u8> = Vec::new();
+    loop {
+        let chunk = resp.chunk().await.map_err(|e| format!("Se cortó la conexión: {e}"))?;
+        let Some(chunk) = chunk else { break };
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            let Ok(event) = serde_json::from_slice::<Value>(&line) else { continue };
+            match event.get("type").and_then(|t| t.as_str()) {
+                Some("partial") => {
+                    let _ = popup.emit("popup:partial", event);
+                }
+                Some("done") => return Ok(event),
+                Some("error") => {
+                    let msg = event.get("error").and_then(|e| e.as_str()).unwrap_or("Error del servidor");
+                    return Err(msg.to_string());
+                }
+                _ => {}
+            }
+        }
+    }
+    Err("El servidor cerró la conexión sin terminar la traducción".into())
+}
+
 // ─── Comandos para la ventanita y los ajustes ─────────────────────────────
 
 #[tauri::command]
@@ -239,7 +287,7 @@ fn run_translation(app: AppHandle, text: Option<String>) {
     let _ = popup.emit("popup:loading", Loading { text: text.clone() });
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
-        match request_translation(&state, &text).await {
+        match stream_translation(&state, &text, &popup).await {
             Ok(v) => {
                 let _ = popup.emit("popup:result", v);
             }
