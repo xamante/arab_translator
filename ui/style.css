@@ -1,0 +1,64 @@
+/* Misma paleta que la web de arabe_cuadernillos (prototype.html). */
+@font-face {
+  font-family: "Amiri";
+  font-weight: 700;
+  src: url(fonts/amiri-ar-700.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  font-weight: 400 700;
+  src: url(fonts/noto-naskh-ar.woff2) format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+
+:root {
+  --bg: #fffdf9;
+  --card: #f5f0e8;
+  --ink: #2b2520;
+  --muted: #8a7d6c;
+  --accent: #b5651d;
+  --accent-soft: #f3e3d0;
+  --line: #e7ddcd;
+  --err-ink: #8b2c20;
+  --err-soft: #fbeae9;
+  --font-ar: "Noto Naskh Arabic", "Amiri", "Segoe UI", "Tahoma", serif;
+  --font-ar-display: "Amiri", "Noto Naskh Arabic", "Segoe UI", "Tahoma", serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #2b241b;
+    --card: #211b14;
+    --ink: #ece2cf;
+    --muted: #a3937b;
+    --accent: #d9904f;
+    --accent-soft: #3d2d1c;
+    --line: #42372a;
+    --err-ink: #f0a596;
+    --err-soft: #3a211c;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.muted { color: var(--muted); }
+.ar { font-family: var(--font-ar); direction: rtl; }

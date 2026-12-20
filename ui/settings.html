@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { padding: 20px 24px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    label { display: block; margin-top: 14px; font-weight: 600; }
+    input[type=text], input[type=password] {
+      width: 100%; margin-top: 4px; padding: 7px 10px;
+      font: inherit; color: inherit; background: var(--card);
+      border: 1px solid var(--line); border-radius: 8px;
+    }
+    .hint { font-size: 12px; margin: 3px 0 0; }
+    .check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+    .buttons { display: flex; gap: 8px; margin-top: 20px; }
+    #status { margin-top: 14px; min-height: 1.5em; }
+    #status.err { color: var(--err-ink); }
+  </style>
+</head>
+<body>
+  <h1>Traductor al egipcio</h1>
+  <p class="muted" style="margin:0">Selecciona texto en cualquier programa y pulsa el atajo.</p>
+
+  <form id="form">
+    <label for="server">Dirección del servidor</label>
+    <input id="server" type="text" placeholder="https://tu-app.up.railway.app" spellcheck="false" required>
+    <p class="hint muted">La misma web de arabe_cuadernillos.</p>
+
+    <label for="token">Token (APP_TOKEN)</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false">
+    <p class="hint muted" id="token-hint"></p>
+
+    <label for="shortcut">Atajo</label>
+    <input id="shortcut" type="text" spellcheck="false" required>
+    <p class="hint muted">Por ejemplo Ctrl+Alt+E o Ctrl+Shift+Y.</p>
+
+    <label class="check"><input id="autostart" type="checkbox"> Abrir al iniciar Windows</label>
+
+    <div class="buttons">
+      <button class="primary" type="submit">Guardar</button>
+      <button id="test" type="button">Probar conexión</button>
+    </div>
+  </form>
+  <p id="status"></p>
+  <script src="settings.js"></script>
+</body>
+</html>

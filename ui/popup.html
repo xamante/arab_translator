@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="frame">
+    <header>
+      <div id="src" class="muted"></div>
+      <button id="close" title="Cerrar (Esc)" aria-label="Cerrar">×</button>
+    </header>
+
+    <section id="loading" hidden>
+      <div class="spinner"></div>
+      <span class="muted">Traduciendo…</span>
+    </section>
+
+    <section id="error" hidden>
+      <p id="error-text"></p>
+      <button id="error-settings" hidden>Abrir ajustes</button>
+    </section>
+
+    <section id="result" hidden>
+      <div id="ar" class="ar" lang="ar"></div>
+      <div id="translit"></div>
+      <div id="es" class="muted"></div>
+      <div class="actions">
+        <button id="play" class="primary" title="Escuchar (Espacio)">▶ Escuchar</button>
+        <button id="slow" title="Escuchar más despacio">Despacio</button>
+        <button id="copy" title="Copiar el árabe">Copiar</button>
+      </div>
+      <p id="audio-error" class="muted" hidden></p>
+      <details id="words">
+        <summary>Palabras</summary>
+        <table><tbody id="words-body"></tbody></table>
+      </details>
+      <p id="nota"></p>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
