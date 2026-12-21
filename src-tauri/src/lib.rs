@@ -85,6 +85,54 @@ async fn request_translation(state: &AppState, text: &str) -> Result<Value, Stri
     serde_json::from_str(&body).map_err(|_| "El servidor devolvió algo que no es JSON".into())
 }
 
+/// Traduce con /translate/stream y va mandando a la ventanita lo que llega:
+/// `popup:partial` con cada campo (ar, translit, es) en cuanto el servidor lo
+/// tiene, y `popup:result` con la traducción completa. Si el servidor aún no
+/// tiene el endpoint (404), usa /translate de una vez.
+async fn stream_translation(state: &AppState, text: &str, popup: &WebviewWindow) -> Result<Value, String> {
+    let url = base_url(state)?;
+    let token = credentials::load_token().unwrap_or_default();
+    let mut resp = state
+        .http
+        .post(format!("{url}/translate/stream"))
+        .header("X-App-Token", token)
+        .json(&serde_json::json!({ "text": text }))
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo conectar con el servidor: {e}"))?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return request_translation(state, text).await;
+    }
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        return Err(server_error(status, &body));
+    }
+
+    let mut buf: Vec<u8> = Vec::new();
+    loop {
+        let chunk = resp.chunk().await.map_err(|e| format!("Se cortó la conexión: {e}"))?;
+        let Some(chunk) = chunk else { break };
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            let Ok(event) = serde_json::from_slice::<Value>(&line) else { continue };
+            match event.get("type").and_then(|t| t.as_str()) {
+                Some("partial") => {
+                    let _ = popup.emit("popup:partial", event);
+                }
+                Some("done") => return Ok(event),
+                Some("error") => {
+                    let msg = event.get("error").and_then(|e| e.as_str()).unwrap_or("Error del servidor");
+                    return Err(msg.to_string());
+                }
+                _ => {}
+            }
+        }
+    }
+    Err("El servidor cerró la conexión sin terminar la traducción".into())
+}
+
 // ─── Comandos para la ventanita y los ajustes ─────────────────────────────
 
 #[tauri::command]
@@ -92,9 +140,17 @@ async fn translate_text(state: State<'_, AppState>, text: String) -> Result<Valu
     request_translation(&state, &text).await
 }
 
-/// Devuelve el MP3 como bytes (ArrayBuffer en JS), con el token en la cabecera.
+/// ¿Parece un MP3? Cabecera ID3 o sincronismo de trama MPEG (0xFFEx).
+fn looks_like_mp3(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"ID3") || (bytes.len() > 1 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0)
+}
+
+/// Descarga el MP3 (con el token en la cabecera) y lo devuelve en base64.
+/// Va en texto y no como bytes crudos para que llegue igual a la ventanita
+/// sea cual sea el canal IPC que use WebView2.
 #[tauri::command]
-async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<tauri::ipc::Response, String> {
+async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<String, String> {
+    use base64::Engine;
     let url = base_url(&state)?;
     let token = credentials::load_token().unwrap_or_default();
     let resp = state
@@ -106,11 +162,24 @@ async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<ta
         .await
         .map_err(|e| format!("No se pudo descargar el audio: {e}"))?;
     let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
     let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
         return Err(server_error(status, &String::from_utf8_lossy(&bytes)));
     }
-    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+    if !looks_like_mp3(&bytes) {
+        let preview: String = String::from_utf8_lossy(&bytes[..bytes.len().min(120)]).into();
+        return Err(format!(
+            "El servidor no devolvió un MP3 ({content_type}, {} bytes): {preview}",
+            bytes.len()
+        ));
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
 #[tauri::command]
@@ -239,7 +308,7 @@ fn run_translation(app: AppHandle, text: Option<String>) {
     let _ = popup.emit("popup:loading", Loading { text: text.clone() });
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
-        match request_translation(&state, &text).await {
+        match stream_translation(&state, &text, &popup).await {
             Ok(v) => {
                 let _ = popup.emit("popup:result", v);
             }
