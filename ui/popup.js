@@ -42,8 +42,11 @@ function renderWords(palabras) {
 
 async function audioFor(item) {
   if (audioCache.has(item.audio_url)) return audioCache.get(item.audio_url);
-  const buf = await invoke("fetch_audio", { audioUrl: item.audio_url });
-  const url = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
+  const b64 = await invoke("fetch_audio", { audioUrl: item.audio_url });
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
   audioCache.set(item.audio_url, url);
   return url;
 }
@@ -62,7 +65,9 @@ async function play(rate) {
     player.playbackRate = rate;
     await player.play();
   } catch (e) {
-    $("audio-error").textContent = String(e);
+    // Si falla al reproducir, el blob no vale: que la próxima vez se descargue de nuevo.
+    audioCache.delete(item.audio_url);
+    $("audio-error").textContent = `No se pudo reproducir el audio: ${e}`;
     $("audio-error").hidden = false;
   } finally {
     $("play").disabled = $("slow").disabled = false;

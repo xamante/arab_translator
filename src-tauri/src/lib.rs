@@ -140,9 +140,17 @@ async fn translate_text(state: State<'_, AppState>, text: String) -> Result<Valu
     request_translation(&state, &text).await
 }
 
-/// Devuelve el MP3 como bytes (ArrayBuffer en JS), con el token en la cabecera.
+/// ¿Parece un MP3? Cabecera ID3 o sincronismo de trama MPEG (0xFFEx).
+fn looks_like_mp3(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"ID3") || (bytes.len() > 1 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0)
+}
+
+/// Descarga el MP3 (con el token en la cabecera) y lo devuelve en base64.
+/// Va en texto y no como bytes crudos para que llegue igual a la ventanita
+/// sea cual sea el canal IPC que use WebView2.
 #[tauri::command]
-async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<tauri::ipc::Response, String> {
+async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<String, String> {
+    use base64::Engine;
     let url = base_url(&state)?;
     let token = credentials::load_token().unwrap_or_default();
     let resp = state
@@ -154,11 +162,24 @@ async fn fetch_audio(state: State<'_, AppState>, audio_url: String) -> Result<ta
         .await
         .map_err(|e| format!("No se pudo descargar el audio: {e}"))?;
     let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
     let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
         return Err(server_error(status, &String::from_utf8_lossy(&bytes)));
     }
-    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+    if !looks_like_mp3(&bytes) {
+        let preview: String = String::from_utf8_lossy(&bytes[..bytes.len().min(120)]).into();
+        return Err(format!(
+            "El servidor no devolvió un MP3 ({content_type}, {} bytes): {preview}",
+            bytes.len()
+        ));
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
 #[tauri::command]
